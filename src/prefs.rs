@@ -27,13 +27,11 @@ pub struct State {
     pub whats_new: bool,
     /// Caminho de fonte sendo digitado (só aplica ao confirmar).
     font_path: String,
-    /// Chave do Vagalume sendo digitada (só aplica ao salvar).
-    vagalume_key: Option<String>,
 }
 
 impl Default for State {
     fn default() -> Self {
-        Self { open: false, tab: Tab::Timer, whats_new: false, font_path: String::new(), vagalume_key: None }
+        Self { open: false, tab: Tab::Timer, whats_new: false, font_path: String::new() }
     }
 }
 
@@ -523,27 +521,6 @@ fn music_tab(app: &mut App, ui: &mut egui::Ui) {
         });
     });
 
-    // Vagalume: segunda fonte, forte em música brasileira. A chave só vale depois de salvar,
-    // para não reiniciar a busca a cada tecla.
-    let saved = app.settings.vagalume_key.clone();
-    let draft = app.prefs.vagalume_key.get_or_insert_with(|| saved.clone());
-    group(ui, "MAIS LETRAS (VAGALUME)", |rows| {
-        rows.full(|ui| {
-            ui.label("Chave da API do Vagalume (grátis). Ajuda muito com música brasileira.");
-            ui.horizontal(|ui| {
-                let edit = egui::TextEdit::singleline(draft).hint_text("Cole a chave aqui").desired_width(ui.available_width() - 80.0);
-                let resp = ui.add(edit);
-                let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                if ui.add_enabled(*draft != saved, egui::Button::new("Salvar")).clicked() || enter {
-                    app.settings.vagalume_key = draft.trim().to_owned();
-                }
-            });
-            if ui.link("Como conseguir a chave").clicked() {
-                crate::update::open("https://www.vagalume.com.br/api/");
-            }
-        });
-    });
-
     // O que está sendo detectado agora, para a pessoa saber se está funcionando.
     let status = match app.media.as_ref().map(|m| m.snapshot()) {
         None => "Desligado.".to_owned(),
@@ -563,6 +540,35 @@ fn music_tab(app: &mut App, ui: &mut egui::Ui) {
         rows.full(|ui| ui.label(status));
     });
 
+    // Letra da música tocando: sincronizar, ver no Letras ou apagar a guardada.
+    let track = app.media.as_ref().and_then(|m| m.snapshot().0).map(|p| p.track);
+    if let Some(track) = track {
+        let mine = crate::lyrics::store::is_mine(&track);
+        let (mut sync, mut letras, mut forget) = (false, false, false);
+        group(ui, "LETRA DESTA MÚSICA", |rows| {
+            rows.full(|ui| {
+                ui.horizontal_wrapped(|ui| {
+                    sync = ui.button(if mine { "Editar minha sincronização…" } else { "Sincronizar a letra…" }).clicked();
+                    letras = ui.button("Ver no Letras").clicked();
+                    forget = ui.button("Apagar a letra guardada").on_hover_text("Volta a buscar a letra na internet").clicked();
+                });
+            });
+            rows.row("Publicar no LRCLIB ao sincronizar", |ui| w::switch(ui, &mut app.settings.publish_lyrics, accent));
+        });
+        if sync {
+            crate::sync::open_for_current(app);
+        }
+        if letras {
+            crate::update::open(&crate::lyrics::letras_search_url(&track));
+        }
+        if forget {
+            crate::lyrics::store::forget(&track);
+            if let Some(m) = &app.media {
+                m.send(crate::media::Command::ReloadLyrics);
+            }
+        }
+    }
+
     let how = if cfg!(windows) {
         "Funciona com qualquer app que aparece nos controles de mídia do Windows: Spotify, navegador (YouTube Music, etc.), Música…"
     } else if cfg!(target_os = "macos") {
@@ -571,7 +577,7 @@ fn music_tab(app: &mut App, ui: &mut egui::Ui) {
         "Funciona com qualquer player compatível com MPRIS: Spotify, navegadores, VLC, Rhythmbox, Elisa…"
     };
     hint(ui, how);
-    hint(ui, "Letras de lrclib.net (sincronizadas, quando existem) e do Vagalume (sem tempos). Se a letra estiver adiantada ou atrasada, use o ajuste de tempo.");
+    hint(ui, "Letras do LRCLIB (sincronizadas, quando existem) e do lyrics.ovh (sem tempos). Tudo que é encontrado fica guardado no computador. Se a letra estiver adiantada ou atrasada, use o ajuste de tempo.");
 }
 
 fn history_tab(app: &mut App, ui: &mut egui::Ui) {

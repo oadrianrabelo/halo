@@ -43,6 +43,8 @@ pub enum Command {
     PlayPause,
     Next,
     Previous,
+    /// Lê de novo a letra da música atual (depois de sincronizar ou apagar uma).
+    ReloadLyrics,
 }
 
 #[derive(Default, Clone)]
@@ -103,6 +105,7 @@ fn run(ctx: egui::Context, shared: Arc<Mutex<Shared>>, commands: Receiver<Comman
     let mut art_cache: HashMap<String, Arc<Art>> = HashMap::new();
     // Alguns players só entregam a capa um instante depois de trocar de música: tenta mais algumas vezes.
     let mut art_tries = 0;
+    let mut reload = false;
 
     loop {
         let playback = backend.query();
@@ -134,7 +137,7 @@ fn run(ctx: egui::Context, shared: Arc<Mutex<Shared>>, commands: Receiver<Comman
             }
         }
 
-        let lyrics = if track != last_track {
+        let lyrics = if track != last_track || std::mem::take(&mut reload) {
             match &track {
                 Some(t) if opts.is_some() => {
                     let key = format!("{}\u{1}{}", t.artist, t.title);
@@ -175,6 +178,10 @@ fn run(ctx: egui::Context, shared: Arc<Mutex<Shared>>, commands: Receiver<Comman
 
         // Espera 1 s, mas responde na hora a um comando (play/pause, próxima…).
         match commands.recv_timeout(Duration::from_secs(1)) {
+            Ok(Command::ReloadLyrics) => {
+                cache.clear();
+                reload = true;
+            }
             Ok(cmd) => {
                 backend.send(cmd);
                 thread::sleep(Duration::from_millis(150));
@@ -272,6 +279,7 @@ mod platform {
         pub fn send(&mut self, cmd: Command) {
             let Some(s) = self.session() else { return };
             let op = match cmd {
+                Command::ReloadLyrics => return,
                 Command::PlayPause => s.TryTogglePlayPauseAsync(),
                 Command::Next => s.TrySkipNextAsync(),
                 Command::Previous => s.TrySkipPreviousAsync(),
@@ -368,6 +376,7 @@ mod platform {
         pub fn send(&mut self, cmd: Command) {
             let Some(p) = self.current.clone().and_then(|n| self.player(&n)) else { return };
             let method = match cmd {
+                Command::ReloadLyrics => return,
                 Command::PlayPause => "PlayPause",
                 Command::Next => "Next",
                 Command::Previous => "Previous",
@@ -442,6 +451,7 @@ end tell"#,
         pub fn send(&mut self, cmd: Command) {
             let Some(app) = &self.app else { return };
             let action = match cmd {
+                Command::ReloadLyrics => return,
                 Command::PlayPause => "playpause",
                 Command::Next => "next track",
                 Command::Previous => "previous track",

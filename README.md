@@ -21,9 +21,10 @@ Um pomodoro flutuante, bonito e minúsculo para Windows, Linux e macOS, com a m�
 - **Sons próprios:** Sino, Gota, Madeira, Cristal, Acorde, Digital e Tigela tibetana, criados pelo próprio app,
   um para o fim do foco e outro para o fim da pausa (`cargo run --example dump_sounds -- pasta` grava todos para ouvir).
 - **Tocando agora + letra sincronizada:** mostra a música do sistema (Spotify, navegador, etc.) com a capa,
-  a letra estilo karaokê (ou uma linha só) e, no estilo Fluido, o gradiente com as cores da capa. A linha
-  atual da letra, buscada no [LRCLIB](https://lrclib.net) e, se você colar uma chave grátis, no
-  [Vagalume](https://www.vagalume.com.br/api/). Controles de anterior, play/pausa e próxima ao passar o mouse.
+  a letra estilo karaokê (ou uma linha só) e, no estilo Fluido, o gradiente com as cores da capa. A letra vem
+  do [LRCLIB](https://lrclib.net) (sincronizada) ou do lyrics.ovh, e fica guardada no computador. Música sem
+  letra em lugar nenhum? Sincronize você mesmo em um minuto e, se quiser, publique no LRCLIB.
+  Controles de anterior, play/pausa e próxima ao passar o mouse.
 - **Histórico:** focos de hoje, sequência de dias, meta diária, gráfico da semana e grade das últimas 16 semanas.
 - **Bandeja do sistema:** o ícone mostra o progresso do timer, a dica mostra o tempo restante e o menu
   inicia, pausa, pula e abre as Preferências. Dá para minimizar o Halo para lá.
@@ -122,10 +123,20 @@ Para testar no Linux sem um player de verdade, há um player MPRIS falso:
 dbus-run-session -- sh -c 'cargo run --example mock_player & sleep 1; cargo run'
 ```
 
-`HALO_LYRICS_API` e `HALO_VAGALUME_API` apontam as letras para outros servidores compatíveis (útil em testes).
+### De onde vêm as letras
 
-O Letras.mus.br não tem API pública e copiar letras do site vai contra os termos de uso dele, por isso
-o Halo não busca lá.
+1. As guardadas no computador (as já encontradas e as que você sincronizou), na pasta `letras/` dos dados do Halo.
+2. [LRCLIB](https://lrclib.net): busca exata, aproximada e por texto livre. Letras sincronizadas.
+3. [lyrics.ovh](https://lyrics.ovh): reserva, só letra sem tempos (aparece marcada com ≈).
+
+Sem letra? Clique em **Sincronizar a letra** no painel: cole a letra (o botão **Ver no Letras** abre a busca no
+navegador), toque **Espaço** quando cada linha começar e salve. Com **Publicar no LRCLIB** ligado, o Halo
+resolve o desafio anti-spam do LRCLIB e publica a letra sincronizada para todo mundo.
+
+O Letras.mus.br não tem API pública e bloqueia acesso automatizado, por isso o Halo só abre a busca dele no navegador.
+O Vagalume desativou a API pública.
+
+`HALO_LYRICS_API` e `HALO_OVH_API` apontam para outros servidores compatíveis (útil em testes).
 
 ## Estrutura
 
@@ -137,7 +148,8 @@ src/
   timer.rs    lógica do pomodoro (sem UI, com testes)
   stats.rs    histórico de focos por dia
   media.rs    música tocando no sistema (Windows, Linux, macOS)
-  lyrics.rs   letras sincronizadas (LRCLIB) e leitura de .lrc
+  lyrics.rs   busca, guarda e publica letras (LRCLIB, lyrics.ovh), formato .lrc
+  sync.rs     editor "Sincronizar letra"
   theme.rs    temas, estilos e tudo que é personalizável
   widgets.rs  ícones, anel, interruptor, controle segmentado…
   fluid.rs    gradiente, vidro e brilho do estilo Fluido

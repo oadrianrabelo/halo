@@ -33,6 +33,8 @@ pub struct App {
     pub theme: Theme,
     pub timer: Timer,
     pub prefs: prefs::State,
+    /// Editor "Sincronizar letra".
+    pub sync: crate::sync::Editor,
     pub font_error: Option<String>,
     pub glass_error: Option<String>,
     started: Instant,
@@ -118,6 +120,7 @@ impl App {
             settings,
             theme,
             prefs,
+            sync: Default::default(),
             font_error: None,
             glass_error: None,
             started: now,
@@ -229,10 +232,7 @@ impl App {
         if !want {
             self.media = None;
         } else {
-            let opts = self.settings.lyrics.then(|| crate::lyrics::Options {
-                plain: self.settings.lyrics_plain,
-                vagalume_key: self.settings.vagalume_key.trim().to_owned(),
-            });
+            let opts = self.settings.lyrics.then_some(crate::lyrics::Options { plain: self.settings.lyrics_plain });
             if self.media.is_none() || self.media_lyrics != opts {
                 self.media = Some(Media::start(ctx.clone(), opts.clone()));
                 self.media_lyrics = opts;
@@ -769,8 +769,16 @@ impl App {
             let artist_job = one_line(&pb.track.artist, FontId::proportional(11.0 * s), artist_color, text_w - tag_w);
             p.galley(pos2(text_left, artist_y), p.layout_job(artist_job), artist_color);
         }
+        // Ação pedida por um clique no painel (feita no fim, quando não há mais nada emprestado).
+        let mut action: Option<LyricsAction> = None;
         if let Some(tag) = tag {
-            p.text(pos2(inner.right(), artist_y + 6.5 * s), Align2::RIGHT_CENTER, tag, FontId::proportional(11.0 * s), t.secondary.gamma_multiply(0.85));
+            let r = p.text(pos2(inner.right(), artist_y + 6.5 * s), Align2::RIGHT_CENTER, tag, FontId::proportional(11.0 * s), t.secondary.gamma_multiply(0.85));
+            if tag == "≈" {
+                let resp = ui.interact(r.expand(4.0), Id::unique("lyrics-approx"), Sense::click()).on_hover_text("Letra aproximada. Clique para sincronizar.");
+                if resp.clicked() {
+                    action = Some(LyricsAction::Sync);
+                }
+            }
         }
 
         if hover > 0.01 {
@@ -807,7 +815,7 @@ impl App {
                     None => ("…".to_owned(), t.secondary, idx, Some(l.clone())),
                 }
             }
-            LyricsState::NotFound => ("Sem letra para esta música".to_owned(), t.secondary.gamma_multiply(0.7), None, None),
+            LyricsState::NotFound => (String::new(), t.secondary, None, None),
             _ => (String::new(), t.text, None, None),
         };
         let (text_color, secondary) = (t.text, t.secondary);
@@ -815,6 +823,30 @@ impl App {
             self.lyric = (idx, now);
         }
         let k = if animations { easing::cubic_out(((now - self.lyric.1).as_secs_f32() / 0.35).min(1.0)) } else { 1.0 };
+
+        if matches!(lyrics, LyricsState::NotFound) {
+            // Sem letra em lugar nenhum: atalhos para sincronizar uma ou ver no Letras.
+            p.text(body.left_top(), Align2::LEFT_TOP, "Sem letra para esta música", FontId::proportional(11.0 * s), secondary.gamma_multiply(0.75));
+            let mut x = body.left();
+            let mut y = body.top() + 19.0 * s;
+            for (k, label) in [(LyricsAction::Sync, "Sincronizar a letra"), (LyricsAction::Letras, "Ver no Letras")] {
+                let g = p.layout_no_wrap(label.to_owned(), FontId::proportional(12.0 * s), text_color);
+                // Não coube ao lado (layouts estreitos): vai para a linha de baixo.
+                if x > body.left() && x + g.size().x > body.right() {
+                    x = body.left();
+                    y += g.size().y + 6.0 * s;
+                }
+                let r = Rect::from_min_size(pos2(x, y), g.size());
+                let resp = ui.interact(r.expand(3.0), Id::unique(("lyrics-link", label)), Sense::click());
+                let c = if resp.hovered() { text_color } else { w::lerp_color(secondary, text_color, 0.6) };
+                p.galley(r.min, g, c);
+                p.line_segment([r.left_bottom() + vec2(0.0, 1.0), r.right_bottom() + vec2(0.0, 1.0)], Stroke::new(1.0, c.gamma_multiply(0.5)));
+                if resp.clicked() {
+                    action = Some(k);
+                }
+                x = r.right() + 16.0 * s;
+            }
+        }
 
         match (karaoke, &lines) {
             (true, Some(l)) => {
@@ -856,6 +888,11 @@ impl App {
                 let y = body.top() + 6.0 * s * (1.0 - k);
                 p.galley(pos2(body.left(), y), galley, color);
             }
+        }
+        match action {
+            Some(LyricsAction::Sync) => crate::sync::open_for_current(self),
+            Some(LyricsAction::Letras) => update::open(&crate::lyrics::letras_search_url(&pb.track)),
+            None => {}
         }
     }
 
@@ -934,6 +971,13 @@ impl App {
     }
 }
 
+/// Atalhos de letra clicados no painel de música.
+#[derive(Clone, Copy)]
+enum LyricsAction {
+    Sync,
+    Letras,
+}
+
 /// Texto em uma linha só, com reticências se não couber.
 fn one_line(text: &str, font: FontId, color: Color32, width: f32) -> egui::text::LayoutJob {
     wrapped(text, font, color, width, 1)
@@ -1002,6 +1046,9 @@ impl eframe::App for App {
 
         if self.prefs.open {
             prefs::show(self, &ctx);
+        }
+        if self.sync.open {
+            crate::sync::show(self, &ctx);
         }
 
         // Redesenha só o necessário: animações curtas, timer 1x por segundo, parado nunca.

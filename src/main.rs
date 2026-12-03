@@ -15,6 +15,7 @@ mod prefs;
 mod render;
 mod sound;
 mod stats;
+mod sync;
 mod theme;
 mod timer;
 mod tray;

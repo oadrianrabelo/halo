@@ -1,5 +1,13 @@
 # Novidades do Halo
 
+## 0.9.0
+
+- Sincronize você mesmo a letra de músicas que não têm em lugar nenhum: cole a letra, toque Espaço quando cada linha começar e pronto. Ela fica salva para sempre e, se quiser, é publicada no LRCLIB para todo mundo (e para você em outros computadores).
+- Toda letra encontrada fica guardada no computador: aparece na hora nas próximas vezes, mesmo sem internet.
+- Busca mais ampla: texto livre no LRCLIB e o lyrics.ovh como reserva.
+- Botão "Ver no Letras" abre a busca da letra no navegador.
+- O Vagalume saiu: a API dele não está mais disponível.
+
 ## 0.8.0
 
 - Novo layout Ilha: uma pílula pequena com o tempo, a capa e um anelzinho de progresso, que se abre num cartão com tudo (controles, música e letra) ao passar o mouse e também quando uma fase termina.
