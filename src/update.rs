@@ -244,15 +244,30 @@ pub fn cleanup_old_binary() {
 
 /// Abre um link ou pasta no app padrão do sistema.
 pub fn open(target: &str) {
-    let cmd = if cfg!(windows) {
-        "explorer"
-    } else if cfg!(target_os = "macos") {
-        "open"
-    } else {
-        "xdg-open"
-    };
-    if let Err(e) = std::process::Command::new(cmd).arg(target).spawn() {
-        log::warn!("Não consegui abrir {target}: {e}");
+    // No Windows, pede ao sistema para "abrir" (como um clique num atalho): links vão para o navegador
+    // padrão e pastas para o Explorer. Passar o link para o explorer.exe falha com links que têm `?` e `%`.
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::Shell::ShellExecuteW;
+        use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+        let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+        let (verb, file) = (wide("open"), wide(target));
+        let null = std::ptr::null();
+        let result = unsafe { ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), file.as_ptr(), null, null, SW_SHOWNORMAL) };
+        // Valores até 32 são códigos de erro.
+        if (result as isize) <= 32 {
+            log::warn!("Não consegui abrir {target} (código {})", result as isize);
+        } else {
+            log::info!("Abrindo {target}");
+        }
+    }
+
+    #[cfg(not(windows))]
+    {
+        let cmd = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+        if let Err(e) = std::process::Command::new(cmd).arg(target).spawn() {
+            log::warn!("Não consegui abrir {target}: {e}");
+        }
     }
 }
 

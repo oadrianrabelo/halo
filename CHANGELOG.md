@@ -1,5 +1,10 @@
 # Novidades do Halo
 
+## 0.9.1
+
+- Corrige o Ctrl+V (e o Ctrl+C) nos campos de texto, como na hora de colar a letra para sincronizar.
+- Corrige "Ver no Letras" (e os outros links) abrindo a pasta Documentos no Windows em vez do navegador.
+
 ## 0.9.0
 
 - Sincronize você mesmo a letra de músicas que não têm em lugar nenhum: cole a letra, toque Espaço quando cada linha começar e pronto. Ela fica salva para sempre e, se quiser, é publicada no LRCLIB para todo mundo (e para você em outros computadores).
